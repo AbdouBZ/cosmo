@@ -1,0 +1,4 @@
+*.xlsb
+*.docx
+*.xlsx
+node_modules/
