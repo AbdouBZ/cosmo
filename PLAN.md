@@ -1,7 +1,7 @@
 # COSMO — Plan d'Implémentation Complet
 
 > **Plateforme de gestion de production et commerciale pour PME cosmétiques algériennes.**
-> Stack : Laravel 11 (API) + React 18 + Vite + TypeScript + PostgreSQL + Tailwind CSS v3 + Shadcn/ui
+> Stack : Laravel 13 (API) + React 19 + Vite 7 + TypeScript 5.9 + PostgreSQL 18 + Tailwind CSS v3 + Shadcn/ui
 
 ---
 
@@ -9,18 +9,19 @@
 
 | Décision | Choix |
 |---|---|
-| Base de données | **PostgreSQL** (local et VPS production) |
-| Backend | Laravel 11 — API RESTful JSON |
-| Frontend | React 18 + Vite + TypeScript (SPA) |
-| UI | Shadcn/ui + Tailwind CSS v3 |
+| Base de données | **PostgreSQL 18** |
+| Backend | Laravel 13 — API RESTful JSON |
+| Frontend | React 19 + Vite 7 + TypeScript 5.9 (SPA) |
+| UI | Shadcn/ui (Radix primitives) + Tailwind CSS v3 |
 | Auth | Laravel Sanctum |
 | PDF | Laravel DomPDF |
-| Déploiement | VPS Linux + Caddy + Supervisor |
-| Devise | DZD (Dinars Algériens) — Decimal strict, pas de float |
+| Devise | DZD (Dinars Algériens) — Decimal strict |
 | Marge | 3 marges calculées : retail, wholesale, carton |
 | Frais généraux | 4.5% par défaut, configurable par produit |
 | Clés primaires | UUID partout |
 | Langue interface | Français intégral |
+| Format API | `{ data: ... }` |
+| Catégories | Polymorphes many-to-many |
 
 ---
 
@@ -32,99 +33,84 @@ D:\COSMO\
 │   ├── app/
 │   │   ├── Models/
 │   │   ├── Http/Controllers/Api/
+│   │   ├── Http/Requests/
 │   │   ├── Services/
-│   │   │   └── ProductCostCalculator.php
+│   │   │   ├── ProductCostCalculator.php
+│   │   │   └── ProductionPlanner.php
 │   │   └── Observers/
 │   ├── database/
-│   │   ├── migrations/
+│   │   ├── migrations/         # 23 migrations
 │   │   └── seeders/
 │   └── routes/api.php
 ├── frontend/                   # Projet React SPA
 │   ├── src/
 │   │   ├── components/ui/
 │   │   ├── pages/
-│   │   ├── hooks/
-│   │   ├── lib/
-│   │   └── types/
+│   │   └── lib/
 │   └── vite.config.ts
-├── PLAN.md                     # Ce fichier
-├── DATA_REFERENCE.md           # Données extraites des Excel
-├── MIGRATIONS.md               # Toutes les migrations détaillées
-├── API_SPEC.md                 # Spécification complète de l'API
-├── BUSINESS_LOGIC.md           # Logique métier et formules
-├── SEEDERS.md                  # Données réelles pour seeders
-└── FRONTEND_SPEC.md            # Spécification des pages React
+├── PLAN.md
+├── MIGRATIONS.md
+├── SEEDERS.md
+└── STATUS.md
 ```
 
 ---
 
 ## 2. Phases de Développement
 
-### Phase 1 — Référentiel & Prix de Revient (Semaines 1–3) 🔴 PRIORITÉ HAUTE
+### Phase 1 — Référentiel & Prix de Revient ✅ TERMINÉE
 
-**Objectif :** Remplacer les fichiers Excel par un système web fiable.
+- [x] Setup Laravel + PostgreSQL + Sanctum
+- [x] 23 migrations (tables de base + catégories polymorphes + coûts production)
+- [x] Tous les Modèles Eloquent avec relations
+- [x] `ProductCostCalculator` (service métier, 8 coûts de production)
+- [x] `RawMaterialObserver` (recalcul auto sur changement de prix)
+- [x] CRUD API : Matières premières, Emballages, Produits, Catégories, Unités
+- [x] Form Requests avec validation (category_ids, unit, batch config)
+- [x] Catégories polymorphes many-to-many (pivot `categorizables`)
+- [x] Suppression catégorie bloquée si éléments liés (409)
+- [x] Seeders : 23 catégories, 40 MP, 45 emballages, 16 produits, 95 formules, 28 configs emballage
+- [x] Frontend complet : Produits (formules % + emballages + coûts production + catégories)
+- [x] Batch exprimé en cartons dans l'UI (calcul auto → kg)
+- [x] Tests unitaires et d'intégration
 
-#### Semaine 1 — Setup & Base de données ✅
-- [x] `composer create-project laravel/laravel backend` (Laravel v13.15.0)
-- [x] Configurer `.env` PostgreSQL (base `cosmo` créée)
-- [x] Installer packages : `laravel/sanctum` v4.3, `barryvdh/laravel-dompdf` v3.1 (`ramsey/uuid` inclus)
-- [x] Créer toutes les migrations (voir `MIGRATIONS.md`) — 13 migrations
-- [x] `php artisan migrate` — toutes passées
-- [x] Créer tous les Models Eloquent — UUID + relations + casts
-- [x] Créer le seeder des données réelles (voir `SEEDERS.md`)
+### Phase 2 — Production Planning ✅ TERMINÉE
 
-#### Semaine 2 — Service de calcul & API ✅
-- [x] Implémenter `ProductCostCalculator` (service métier complet)
-- [x] Créer `RawMaterialObserver` (déclenche recalcul sur changement de prix)
-- [x] Créer `RawMaterialController` (CRUD + historique prix)
-- [x] Créer `PackagingMaterialController` (CRUD + stock)
-- [x] Créer `ProductController` (CRUD + formules + emballages)
-- [x] Créer `CostController` (calcul manuel + historique)
-- [x] Écrire les tests unitaires et d'intégration (29 tests, 57 assertions)
-- [x] `php artisan test` — 100% ✅
+- [x] `ProductionPlanner` : `planRun`, `completeRun`, `cancelRun`, `recordActualMaterialUsage`
+- [x] Workflow : Planifier → Démarrer → Terminer → Annuler
+- [x] Calcul besoins MP + Emballages + unités estimées
+- [x] Vérification stock disponible (alerte rouge si manque)
+- [x] **Déduction stock** MP + Emballages à la planification
+- [x] **Restauration stock** à l'annulation (seulement si statut 'planned')
+- [x] **Incrément stock** produit fini à la complétion
+- [x] Ajustement stock si réel ≠ prévu
+- [x] `StockMovement` : production_reservation, production_cancellation, production_adjustment
+- [x] Interface complète : création, détails, complétion, annulation
+- [x] Détail ordre : MP planifiées + emballages + cartons estimés
+- [x] Prix formatés (séparateur milliers, 2 décimales)
+- [x] Rôles emballage traduits en français
 
-#### Semaine 3 — Frontend Phase 1
-- [ ] `npm create vite@latest frontend -- --template react-ts`
-- [ ] Installer : `tailwindcss`, `shadcn/ui`, `axios`, `react-router-dom`, `recharts`, `react-hook-form`, `zod`
-- [ ] Configurer Shadcn/ui
-- [ ] Créer layout principal (sidebar nav, header)
-- [ ] Page Dashboard (KPIs)
-- [ ] Page Matières Premières (liste + formulaire + historique prix)
-- [ ] Page Emballages (liste + formulaire + stock)
-- [ ] Page Produits (liste + éditeur de formule + éditeur emballages + panneau coûts)
-
-### Phase 2 — Production Planning (Semaines 4–5) 🔴 PRIORITÉ HAUTE
-- [ ] Migration `production_runs`
-- [ ] Service `ProductionPlanningService`
-- [ ] Page création ordre de production avec vérification stock
-- [ ] Rapport besoins en matières
-- [ ] Workflow complétion production + déduction stock
-
-### Phase 3 — Inventory Management (Semaines 6–7) 🟡 PRIORITÉ HAUTE
-- [ ] Migration `stock_movements`
+### Phase 3 — Inventory Management 🟡 À VENIR
 - [ ] Dashboard stock avec alertes colorées
 - [ ] Saisie manuelle mouvements
-- [ ] Historique mouvements
+- [ ] Historique mouvements complet
 - [ ] Réconciliation inventaire physique
 
-### Phase 4 — Commercial Trips (Semaines 8–9) 🟡 PRIORITÉ MOYENNE
-- [ ] Migration `commercial_trips` + `trip_line_items`
+### Phase 4 — Commercial Trips 🟡 PRIORITÉ MOYENNE
+- [ ] Migrations `commercial_trips` + `trip_line_items`
 - [ ] Simulation tournée (projection rentabilité)
 - [ ] Enregistrement tournée réelle
-- [ ] Historique + comparaison destinations
 - [ ] Déduction stock automatique
 
-### Phase 5 — Invoicing (Semaines 10–11) 🟡 PRIORITÉ MOYENNE
-- [ ] Migration `invoices` + `invoice_items` + `clients`
+### Phase 5 — Invoicing 🟡 PRIORITÉ MOYENNE
+- [ ] Migrations `invoices` + `invoice_items` + `clients`
 - [ ] Création facture manuelle / depuis tournée
 - [ ] Export PDF (DomPDF)
-- [ ] Bon de livraison PDF
 - [ ] Suivi paiements + alertes retard
 
-### Phase 6 — Dashboard & Reports (Semaine 12) 🟢 PRIORITÉ NORMALE
+### Phase 6 — Dashboard & Reports 🟢 PRIORITÉ NORMALE
 - [ ] Dashboard KPI (CA, bénéfice net, alertes stock)
 - [ ] Rapport évolution coûts produits
-- [ ] Rapport performance ventes par destination
 - [ ] Export Excel/CSV
 
 ---
@@ -137,7 +123,6 @@ cd D:\COSMO\backend
 composer install
 cp .env.example .env
 php artisan key:generate
-# Configurer DB_* dans .env (voir section 4)
 php artisan migrate --seed
 php artisan serve --port=8000
 
@@ -171,31 +156,17 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173
 
 ---
 
-## 5. Ordre de Création des Fichiers Backend (respecter cet ordre)
+## 5. Stack Technique Finale
 
-1. Migrations (dans l'ordre des FK)
-2. Models avec relations
-3. Observers
-4. Services
-5. Form Requests (validation)
-6. API Controllers
-7. Routes API
-8. Seeders
-9. Tests
-
----
-
-## 6. Tests Obligatoires Phase 1
-
-```bash
-php artisan test --filter=ProductCostCalculatorTest
-php artisan test --filter=FormulaValidationTest
-php artisan test --filter=PriceHistoryTest
-php artisan test --filter=AutoRecalcTest
-```
-
-Critères de validation manuelle :
-- Shampoing 280ml → prix de revient ≈ 66.75 DZD ✓
-- Eau de Cologne 280ml → prix de revient ≈ 50.31 DZD ✓
-- Lait 280ml → prix de revient ≈ 55.76 DZD ✓
-- Changer le prix du Texapon → recalcul automatique de tous les shampoings ✓
+| Composant | Version |
+|---|---|
+| Laravel | 13.15.0 |
+| PHP | 8.5.7 |
+| PostgreSQL | 18 |
+| React | 19 |
+| Vite | 7.3.5 |
+| TypeScript | 5.9 |
+| Tailwind CSS | 3 |
+| Shadcn/ui | latest |
+| DomPDF | 3.1 |
+| Sanctum | 4.3 |
